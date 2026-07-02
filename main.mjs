@@ -232,6 +232,11 @@ function installIpcHandlers() {
     await shell.openPath(app.getPath('userData'));
   });
 
+  ipcMain.handle('settings:close', async (event) => {
+    if (!isTrustedSender(event)) return;
+    BrowserWindow.fromWebContents(event.sender)?.close();
+  });
+
   ipcMain.handle('offline:get-state', async (event) => {
     if (!isTrustedSender(event)) return null;
     return offlineState();
