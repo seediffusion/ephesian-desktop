@@ -1,0 +1,41 @@
+{
+  "name": "ephesian-desktop",
+  "version": "1.0.0",
+  "description": "Desktop shell for Ephesian, a self-hostable real-time document collaboration platform.",
+  "author": "Seediffusion",
+  "license": "MIT",
+  "type": "module",
+  "main": "main.mjs",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "electron .",
+    "desktop:dev": "electron .",
+    "desktop:pack": "electron-builder --dir",
+    "desktop:dist": "electron-builder",
+    "build": "electron-builder --dir"
+  },
+  "build": {
+    "appId": "org.ephesian.desktop",
+    "productName": "Ephesian",
+    "files": [
+      "main.mjs",
+      "preload.mjs",
+      "offline.html",
+      "package.json"
+    ],
+    "asar": true,
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "directories": {
+      "output": "release"
+    }
+  },
+  "devDependencies": {
+    "electron": "43.0.0",
+    "electron-builder": "26.15.3"
+  }
+}

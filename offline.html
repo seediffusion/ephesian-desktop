@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ephesian Offline</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f8fb;
+      --panel: #ffffff;
+      --text: #172033;
+      --muted: #5b6475;
+      --border: #d9deea;
+      --accent: #126c6a;
+      --accent-text: #ffffff;
+      --danger: #a23636;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11151b;
+        --panel: #181f29;
+        --text: #eef2f7;
+        --muted: #b2bdcc;
+        --border: #303947;
+        --accent: #44aaa5;
+        --accent-text: #071314;
+        --danger: #ffb4ab;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    header, main {
+      width: min(1040px, calc(100% - 32px));
+      margin: 0 auto;
+    }
+
+    header {
+      padding: 28px 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1, h2, h3 { margin: 0; line-height: 1.2; }
+    h1 { font-size: 1.55rem; }
+    h2 { font-size: 1.05rem; margin-top: 30px; }
+    h3 { font-size: 1rem; }
+    p { margin: 8px 0 0; color: var(--muted); }
+
+    button, input {
+      font: inherit;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--text);
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    button.primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    button:focus-visible, input:focus-visible, [contenteditable]:focus-visible {
+      outline: 3px solid color-mix(in srgb, var(--accent) 70%, transparent);
+      outline-offset: 2px;
+    }
+
+    .toolbar {
+      margin: 22px 0;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .toolbar input {
+      min-width: 18rem;
+      max-width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    .notice {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      background: var(--panel);
+      border-radius: 6px;
+    }
+
+    .notice.error {
+      border-left-color: var(--danger);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+      gap: 12px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .card {
+      min-height: 132px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card .meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-top: auto;
+    }
+
+    .tag {
+      display: inline-flex;
+      width: fit-content;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .editor {
+      display: none;
+      margin: 22px 0 38px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+    }
+
+    .editor.active { display: block; }
+
+    .editor-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .editor-title {
+      min-width: 16rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .surface {
+      min-height: 360px;
+      padding: 18px;
+      outline: none;
+    }
+
+    .empty {
+      color: var(--muted);
+      padding: 14px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Ephesian</h1>
+      <p id="server-line">Offline workspace</p>
+    </div>
+    <button class="primary" type="button" id="try-online">Try online</button>
+  </header>
+
+  <main>
+    <section class="notice" role="status">
+      <h2>Offline mode</h2>
+      <p>You can open documents that this desktop app knows are available offline. Other server documents stay listed, but they cannot open until Ephesian is reachable again.</p>
+    </section>
+
+    <section aria-labelledby="local-heading">
+      <h2 id="local-heading">Local offline drafts</h2>
+      <div class="toolbar">
+        <label>
+          <span>Title</span>
+          <input id="new-title" type="text" value="Untitled">
+        </label>
+        <button class="primary" type="button" id="new-local">New offline document</button>
+      </div>
+      <ul class="grid" id="local-documents"></ul>
+    </section>
+
+    <section aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Recent Ephesian documents</h2>
+      <ul class="grid" id="remote-documents"></ul>
+    </section>
+
+    <section class="editor" id="editor" aria-labelledby="editor-heading">
+      <div class="editor-bar">
+        <h2 id="editor-heading">Offline draft</h2>
+        <input class="editor-title" id="editor-title" type="text" aria-label="Document title">
+        <div>
+          <button type="button" id="save-local">Save</button>
+          <button type="button" id="close-editor">Close</button>
+        </div>
+      </div>
+      <div id="editor-surface" class="surface" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Document content"></div>
+    </section>
+  </main>
+
+  <script>
+    const state = { local: [], remote: [], active: null };
+    const serverLine = document.getElementById('server-line');
+    const localList = document.getElementById('local-documents');
+    const remoteList = document.getElementById('remote-documents');
+    const editor = document.getElementById('editor');
+    const editorTitle = document.getElementById('editor-title');
+    const editorSurface = document.getElementById('editor-surface');
+
+    function formatDate(value) {
+      if (!value) return 'Unknown date';
+      return new Date(value).toLocaleString();
+    }
+
+    function setMessage(text, type = '') {
+      let message = document.getElementById('message');
+      if (!message) {
+        message = document.createElement('section');
+        message.id = 'message';
+        message.className = 'notice';
+        message.setAttribute('role', 'alert');
+        document.querySelector('main').prepend(message);
+      }
+      message.className = 'notice ' + type;
+      message.textContent = text;
+    }
+
+    function card(title, meta, actions, tags = []) {
+      const li = document.createElement('li');
+      const article = document.createElement('article');
+      article.className = 'card';
+      const h3 = document.createElement('h3');
+      h3.textContent = title || 'Untitled';
+      article.append(h3);
+      for (const tag of tags) {
+        const span = document.createElement('span');
+        span.className = 'tag';
+        span.textContent = tag;
+        article.append(span);
+      }
+      const actionWrap = document.createElement('div');
+      actionWrap.className = 'actions';
+      for (const action of actions) actionWrap.append(action);
+      article.append(actionWrap);
+      const metaEl = document.createElement('div');
+      metaEl.className = 'meta';
+      metaEl.textContent = meta;
+      article.append(metaEl);
+      li.append(article);
+      return li;
+    }
+
+    function button(label, onClick, primary = false) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      if (primary) btn.className = 'primary';
+      btn.addEventListener('click', onClick);
+      return btn;
+    }
+
+    function openLocalDocument(document) {
+      state.active = { ...document };
+      editorTitle.value = document.title || 'Untitled';
+      editorSurface.innerHTML = document.html || '<p></p>';
+      editor.classList.add('active');
+      editorSurface.focus();
+    }
+
+    async function saveLocalDocument() {
+      if (!state.active) return;
+      state.active.title = editorTitle.value || 'Untitled';
+      state.active.html = editorSurface.innerHTML || '<p></p>';
+      const saved = await window.ephesianDesktop.updateLocalDocument(state.active);
+      state.active = saved;
+      setMessage('Offline draft saved.');
+      await load();
+    }
+
+    function renderLocal() {
+      localList.innerHTML = '';
+      if (!state.local.length) {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'No local offline drafts yet.';
+        localList.append(li);
+        return;
+      }
+      for (const document of state.local) {
+        localList.append(card(
+          document.title,
+          'Saved ' + formatDate(document.updatedAt),
+          [button('Open', () => openLocalDocument(document), true)],
+          ['Offline draft']
+        ));
+      }
+    }
+
+    function renderRemote() {
+      remoteList.innerHTML = '';
+      if (!state.remote.length) {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = 'No recent Ephesian documents are cached yet.';
+        remoteList.append(li);
+        return;
+      }
+      for (const document of state.remote) {
+        const open = button('Open', async () => {
+          if (!document.availableOffline) {
+            setMessage('This document is not available offline. Connect to Ephesian, open the document once, and then it can be used offline.', 'error');
+            return;
+          }
+          const result = await window.ephesianDesktop.openRemoteDocument(document.id);
+          if (!result?.ok) setMessage('This document is not available offline.', 'error');
+        }, document.availableOffline);
+        remoteList.append(card(
+          document.title,
+          'Last seen ' + formatDate(document.lastSeenAt || document.updatedAt),
+          [open],
+          [document.availableOffline ? 'Available offline' : 'Online only']
+        ));
+      }
+    }
+
+    async function load() {
+      const data = await window.ephesianDesktop.getOfflineState();
+      state.local = data?.localDocuments || [];
+      state.remote = data?.documents || [];
+      serverLine.textContent = data?.serverOrigin ? 'Server: ' + data.serverOrigin : 'Offline workspace';
+      renderLocal();
+      renderRemote();
+    }
+
+    document.getElementById('try-online').addEventListener('click', () => window.ephesianDesktop.openOnline());
+    document.getElementById('new-local').addEventListener('click', async () => {
+      const title = document.getElementById('new-title').value || 'Untitled';
+      const document = await window.ephesianDesktop.createLocalDocument(title);
+      await load();
+      openLocalDocument(document);
+    });
+    document.getElementById('save-local').addEventListener('click', saveLocalDocument);
+    document.getElementById('close-editor').addEventListener('click', () => {
+      editor.classList.remove('active');
+      state.active = null;
+    });
+    editorSurface.addEventListener('input', () => {
+      clearTimeout(editorSurface.saveTimer);
+      editorSurface.saveTimer = setTimeout(saveLocalDocument, 700);
+    });
+    editorTitle.addEventListener('input', () => {
+      clearTimeout(editorTitle.saveTimer);
+      editorTitle.saveTimer = setTimeout(saveLocalDocument, 700);
+    });
+
+    load();
+  </script>
+</body>
+</html>
