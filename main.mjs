@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, shell, dialog } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +8,6 @@ const DEFAULT_SERVER_URL = 'https://ephesian.seedy.cc';
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 let mainWindow = null;
-let settingsWindow = null;
 let serverOrigin = null;
 let startUrl = null;
 
@@ -232,11 +231,6 @@ function installIpcHandlers() {
     await shell.openPath(app.getPath('userData'));
   });
 
-  ipcMain.handle('settings:close', async (event) => {
-    if (!isTrustedSender(event)) return;
-    BrowserWindow.fromWebContents(event.sender)?.close();
-  });
-
   ipcMain.handle('offline:get-state', async (event) => {
     if (!isTrustedSender(event)) return null;
     return offlineState();
@@ -282,36 +276,18 @@ function installIpcHandlers() {
   });
 }
 
-function openSettingsWindow() {
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.show();
-    settingsWindow.focus();
+async function openSettingsDialog() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.once('did-finish-load', openSettingsDialog);
     return;
   }
-
-  settingsWindow = new BrowserWindow({
-    parent: mainWindow || undefined,
-    modal: !!mainWindow,
-    width: 560,
-    height: 420,
-    minWidth: 480,
-    minHeight: 360,
-    title: 'Ephesian Settings',
-    backgroundColor: '#f7f8fb',
-    show: false,
-    autoHideMenuBar: true,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: false,
-      preload: path.join(APP_DIR, 'preload.mjs')
-    }
-  });
-
-  settingsWindow.once('ready-to-show', () => settingsWindow.show());
-  settingsWindow.on('closed', () => { settingsWindow = null; });
-  settingsWindow.loadURL(pathToFileURL(path.join(APP_DIR, 'settings.html')).toString());
+  try {
+    const script = await fs.readFile(path.join(APP_DIR, 'settings-dialog.js'), 'utf8');
+    await mainWindow.webContents.executeJavaScript(script);
+  } catch (err) {
+    dialog.showErrorBox('Settings could not open', err?.message || String(err));
+  }
 }
 
 function installMenu() {
@@ -322,7 +298,7 @@ function installMenu() {
         {
           label: 'Settings',
           accelerator: 'CmdOrCtrl+,',
-          click: openSettingsWindow
+          click: openSettingsDialog
         },
         { type: 'separator' },
         {
@@ -427,7 +403,7 @@ async function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: true,
-      preload: path.join(APP_DIR, 'preload.mjs'),
+      preload: path.join(APP_DIR, 'preload.cjs'),
       partition: 'persist:ephesian'
     }
   });

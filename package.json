@@ -21,9 +21,9 @@
     "productName": "Ephesian",
     "files": [
       "main.mjs",
-      "preload.mjs",
+      "preload.cjs",
       "offline.html",
-      "settings.html",
+      "settings-dialog.js",
       "package.json"
     ],
     "asar": true,
