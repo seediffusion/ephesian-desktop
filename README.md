@@ -8,7 +8,7 @@ This repository intentionally does not package or run Ephesian's Node/SQLite ser
 
 - Electron opens the Ephesian web client from a configured server URL.
 - The default server URL is `https://ephesian.seedy.cc`.
-- Set `EPHESIAN_SERVER_URL` to point the app at another Ephesian instance.
+- Choose another Ephesian server from File > Settings, or set `EPHESIAN_SERVER_URL` to override it for a session.
 - The app uses Electron's persistent `persist:ephesian` session partition.
 - User data is stored in the standard app-data location, explicitly `%APPDATA%\Ephesian` on Windows.
 - Server-side code, database files, and setup scripts belong in the main Ephesian repository, not this desktop shell.

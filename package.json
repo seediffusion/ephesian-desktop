@@ -23,6 +23,7 @@
       "main.mjs",
       "preload.mjs",
       "offline.html",
+      "settings.html",
       "package.json"
     ],
     "asar": true,

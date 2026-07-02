@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, shell } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,6 +8,7 @@ const DEFAULT_SERVER_URL = 'https://ephesian.seedy.cc';
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 let mainWindow = null;
+let settingsWindow = null;
 let serverOrigin = null;
 let startUrl = null;
 
@@ -20,6 +21,7 @@ function normalizeServerUrl(value) {
   const raw = String(value || DEFAULT_SERVER_URL).trim();
   const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
   const url = new URL(withScheme);
+  if (!/^https?:$/.test(url.protocol)) throw new Error('Use an http or https URL.');
   url.hash = '';
   return url.toString().replace(/\/$/, '');
 }
@@ -53,11 +55,42 @@ function storePath() {
   return path.join(app.getPath('userData'), 'offline-state.json');
 }
 
+function settingsPath() {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
 async function readState() {
   try {
     return JSON.parse(await fs.readFile(storePath(), 'utf8'));
   } catch {
     return { documents: {}, localDocuments: {} };
+  }
+}
+
+async function readSettings() {
+  try {
+    return JSON.parse(await fs.readFile(settingsPath(), 'utf8'));
+  } catch {
+    return { serverUrl: DEFAULT_SERVER_URL };
+  }
+}
+
+async function writeSettings(settings) {
+  const next = {
+    serverUrl: normalizeServerUrl(settings?.serverUrl || DEFAULT_SERVER_URL)
+  };
+  await fs.mkdir(path.dirname(settingsPath()), { recursive: true });
+  await fs.writeFile(settingsPath(), JSON.stringify(next, null, 2));
+  return next;
+}
+
+async function effectiveServerUrl() {
+  try {
+    if (process.env.EPHESIAN_SERVER_URL) return normalizeServerUrl(process.env.EPHESIAN_SERVER_URL);
+    const settings = await readSettings();
+    return normalizeServerUrl(settings.serverUrl || DEFAULT_SERVER_URL);
+  } catch {
+    return DEFAULT_SERVER_URL;
   }
 }
 
@@ -164,6 +197,41 @@ async function updateLocalDocument(document) {
 }
 
 function installIpcHandlers() {
+  ipcMain.handle('settings:get', async (event) => {
+    if (!isTrustedSender(event)) return null;
+    const settings = await readSettings();
+    return {
+      ...settings,
+      defaultServerUrl: DEFAULT_SERVER_URL,
+      envServerUrl: process.env.EPHESIAN_SERVER_URL || ''
+    };
+  });
+
+  ipcMain.handle('settings:save', async (event, settings) => {
+    if (!isTrustedSender(event)) return { ok: false };
+    let saved;
+    try {
+      saved = await writeSettings(settings);
+    } catch (err) {
+      return { ok: false, error: err?.message || 'invalid_settings' };
+    }
+    if (!process.env.EPHESIAN_SERVER_URL) {
+      startUrl = saved.serverUrl;
+      serverOrigin = new URL(startUrl).origin;
+      mainWindow?.loadURL(startUrl);
+    }
+    return {
+      ok: true,
+      settings: saved,
+      ignoredBecauseEnvironmentOverride: !!process.env.EPHESIAN_SERVER_URL
+    };
+  });
+
+  ipcMain.handle('settings:open-user-data', async (event) => {
+    if (!isTrustedSender(event)) return;
+    await shell.openPath(app.getPath('userData'));
+  });
+
   ipcMain.handle('offline:get-state', async (event) => {
     if (!isTrustedSender(event)) return null;
     return offlineState();
@@ -207,6 +275,80 @@ function installIpcHandlers() {
     mainWindow?.loadURL(`${serverOrigin}/d/${encodeURIComponent(id)}`);
     return { ok: true };
   });
+}
+
+function openSettingsWindow() {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.show();
+    settingsWindow.focus();
+    return;
+  }
+
+  settingsWindow = new BrowserWindow({
+    parent: mainWindow || undefined,
+    modal: !!mainWindow,
+    width: 560,
+    height: 420,
+    minWidth: 480,
+    minHeight: 360,
+    title: 'Ephesian Settings',
+    backgroundColor: '#f7f8fb',
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      preload: path.join(APP_DIR, 'preload.mjs')
+    }
+  });
+
+  settingsWindow.once('ready-to-show', () => settingsWindow.show());
+  settingsWindow.on('closed', () => { settingsWindow = null; });
+  settingsWindow.loadURL(pathToFileURL(path.join(APP_DIR, 'settings.html')).toString());
+}
+
+function installMenu() {
+  const template = [
+    {
+      label: 'File',
+      submenu: [
+        {
+          label: 'Settings',
+          accelerator: 'CmdOrCtrl+,',
+          click: openSettingsWindow
+        },
+        { type: 'separator' },
+        {
+          label: process.platform === 'darwin' ? 'Close Window' : 'Exit',
+          accelerator: process.platform === 'darwin' ? 'CmdOrCtrl+W' : 'Alt+F4',
+          role: process.platform === 'darwin' ? 'close' : 'quit'
+        }
+      ]
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' }
+      ]
+    },
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'Open Ephesian Website',
+          click: () => shell.openExternal(DEFAULT_SERVER_URL)
+        }
+      ]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function injectOfflineCollector() {
@@ -262,8 +404,8 @@ function injectOfflineCollector() {
   `).catch(() => {});
 }
 
-function createWindow() {
-  startUrl = normalizeServerUrl(process.env.EPHESIAN_SERVER_URL);
+async function createWindow() {
+  startUrl = await effectiveServerUrl();
   serverOrigin = new URL(startUrl).origin;
 
   mainWindow = new BrowserWindow({
@@ -274,7 +416,7 @@ function createWindow() {
     title: 'Ephesian',
     backgroundColor: '#f7f8fb',
     show: false,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -308,6 +450,7 @@ function createWindow() {
 }
 
 configureAppPaths();
+installMenu();
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-domain-reliability');

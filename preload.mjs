@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('ephesianDesktop', {
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
+  openUserDataFolder: () => ipcRenderer.invoke('settings:open-user-data'),
   getOfflineState: () => ipcRenderer.invoke('offline:get-state'),
   createLocalDocument: (title) => ipcRenderer.invoke('offline:create-local-document', title),
   updateLocalDocument: (document) => ipcRenderer.invoke('offline:update-local-document', document),
